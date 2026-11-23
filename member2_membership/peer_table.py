@@ -66,6 +66,25 @@ class PeerTable:
         self._events.put(("joined", snapshot))
         return True
 
+    def add_peers(self, items):
+        """items: list of (peer_id, addr, name). One 'joined' event for the batch.
+        Returns the list of peer ids that were new."""
+        new = []
+        with self._lock:
+            for pid, addr, name in items:
+                if pid in self._peers:
+                    info = self._peers[pid]
+                    info["addr"] = addr or info["addr"]
+                    info["last_seen"] = time.monotonic()
+                else:
+                    self._peers[pid] = {"addr": addr, "name": name,
+                                        "last_seen": time.monotonic()}
+                    new.append(pid)
+            snapshot = sorted(self._peers)
+        if new:
+            self._events.put(("joined", snapshot))
+        return new
+
     def remove_peer(self, peer_id):
         """Returns True if the peer was removed. I cannot remove myself."""
         if peer_id == self.me:
