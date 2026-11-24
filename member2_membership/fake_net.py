@@ -1,17 +1,21 @@
-# fake_net.py (Member 2) - in-memory network for testing, same interface as the team contract
+# fake_net.py (Member 2) - in-memory network, same interface as the team contract
 import itertools
 import queue
+import random
 import threading
+import time
 
 
 class FakeNetwork:
-    def __init__(self):
+    def __init__(self, loss=0.0, delay=0.0):
         self.nodes = {}
+        self.loss = loss          # probability that a message is dropped
+        self.delay = delay        # seconds each message takes to arrive
 
     def register(self, node):
         self.nodes[node.my_id] = node
 
-    def remove(self, peer_id):              # simulate a crash
+    def remove(self, peer_id):    # simulate a crash
         node = self.nodes.pop(peer_id, None)
         if node:
             node.alive = False
@@ -27,7 +31,7 @@ class FakeTransport:
         net.register(self)
 
     def on_message(self, handler):
-        self.handler = handler              # handler(sender, msg_type, payload, req_id)
+        self.handler = handler    # handler(sender, msg_type, payload, req_id)
 
     def send(self, peer, msg_type, payload):
         self._deliver(peer, msg_type, payload, 0)
@@ -50,9 +54,15 @@ class FakeTransport:
         target = self.net.nodes.get(peer)
         if target is None or not self.alive:
             return
-        threading.Thread(target=target._on_receive,
-                         args=(self.my_id, msg_type, payload, req_id),
-                         daemon=True).start()
+        if self.net.loss and random.random() < self.net.loss:
+            return
+
+        def run():
+            if self.net.delay:
+                time.sleep(self.net.delay)
+            target._on_receive(self.my_id, msg_type, payload, req_id)
+
+        threading.Thread(target=run, daemon=True).start()
 
     def _on_receive(self, sender, msg_type, payload, req_id):
         if self.handler is None or not self.alive:
