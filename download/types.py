@@ -1,8 +1,8 @@
-import threading
-import time
-from dataclasses import dataclass, field
-from enum import Enum
-from typing import Dict, List, Optional, Tuple
+import threading #to make parallel pear working
+import time #clock for measuring download time and all the time
+from dataclasses import dataclass, field #Creates classes for storing data with less code,Customizes individual attributes in a dataclass
+from enum import Enum #Defines a fixed set of named values or states.
+from typing import Dict, List, Optional, Tuple #Used for type hinting to define data structures and specify which types of values a variable can hold, including optional values (None).
 
 from .errors import ManifestError
 
