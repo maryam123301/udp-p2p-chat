@@ -25,6 +25,8 @@ How a message travels
 * The receiver acknowledges every fragment: ACK packet (type 5, seq 0) with
   ack_num = next fragment it expects and a bitmap of later fragments already held.
 """
+import hashlib
+import hmac
 import itertools
 import queue
 import random
@@ -43,9 +45,12 @@ KIND_PLAIN, KIND_REQUEST, KIND_REPLY = 0, 1, 2
 MAX_FRAGMENTS = 8192                         # about 9 MB per message, protects memory
 
 
+TAG_LEN = 16                                 # bytes of HMAC-SHA256 tag appended to every datagram
+
+
 class UdpTransport:
     def __init__(self, my_id, host="0.0.0.0", port=0, window=16, rto=0.25,
-                 max_retries=12, send_deadline=8.0, loss=0.0, workers=32, send_delay=0.0):
+                 max_retries=12, send_deadline=8.0, loss=0.0, workers=32, send_delay=0.0, key=None):
         self.my_id = my_id.lower()
         self._my_int = int(self.my_id, 16)
         self.window, self.rto, self.max_retries = window, rto, max_retries
@@ -54,6 +59,8 @@ class UdpTransport:
         self.send_delay = send_delay           # seconds to wait before each data packet (slow-motion demo)
         self.addr_lookup = None                # optional: peer_id -> (ip, port), e.g. peer table
         self.session = random.getrandbits(32) or 1
+        self.key = key.encode() if isinstance(key, str) else key   # shared group key (None = no authentication)
+        self.rejected = 0                      # datagrams dropped because of a bad or missing tag
 
         self.sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         try:
@@ -148,6 +155,8 @@ class UdpTransport:
         if self.loss and random.random() < self.loss:
             self.stats["dropped_sim"] += 1
             return
+        if self.key:
+            data = data + hmac.new(self.key, data, hashlib.sha256).digest()[:TAG_LEN]
         try:
             self.sock.sendto(data, addr)
             self.stats["sent"] += 1
@@ -239,6 +248,12 @@ class UdpTransport:
                 if self._closed:
                     return
                 continue
+            if self.key:
+                data, tag = data[:-TAG_LEN], data[-TAG_LEN:]
+                good = hmac.new(self.key, data, hashlib.sha256).digest()[:TAG_LEN]
+                if len(data) < 1 or not hmac.compare_digest(tag, good):
+                    self.rejected += 1
+                    continue
             try:
                 pkt = decode_packet(data)
             except (ValueError, TypeError):
