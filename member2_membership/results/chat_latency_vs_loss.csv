@@ -1,5 +1,0 @@
-loss_percent,mean_latency_ms,p95_latency_ms,max_latency_ms,retransmissions_per_message,all_delivered_in_order_no_duplicates
-0,7.89,12.94,24.27,0.0,True
-5,48.33,208.46,414.27,0.086,True
-10,88.87,209.65,409.37,0.223,True
-20,204.61,409.57,624.6,0.571,True
